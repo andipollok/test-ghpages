@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bergwacht Ramsau Suchkarte</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" crossorigin="anonymous">
+<style>
+:root{
+  --head:#000;--head-ink:#fff;--head-mute:#a8a8a8;
+  --acc:#e5533d;
+  --font:"Inter",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#141414;--card:rgba(20,20,20,.94);--line:rgba(255,255,255,.08);
+  --ink:#f2f2f2;--mute:#969696;--faint:#6c6c6c;
+  --chip:#2a2a2a;--chip-ink:#e4e4e4;--chip-on:#f2f2f2;--chip-on-ink:#111;
+  --red-bg:rgba(229,83,61,.2);--red:#ef8b74;
+  --btn:#0a0a0a;--btn-line:#4a4a4a;--hover:rgba(255,255,255,.06);
+  --mk:#161616;--mk-ink:#f2f2f2;--mk-line:rgba(255,255,255,.75);
+  --shadow:0 6px 24px rgba(0,0,0,.35);
+}
+:root[data-theme=light]{
+  color-scheme:light;
+  --bg:#ecebe8;--card:rgba(255,255,255,.96);--line:#e6e6e3;
+  --ink:#141414;--mute:#6e6e6e;--faint:#9a9a9a;
+  --chip:#efefed;--chip-ink:#1d1d1d;--chip-on:#141414;--chip-on-ink:#fff;
+  --red-bg:#fbe5df;--red:#b9381f;
+  --btn:#fff;--btn-line:#cdcdcd;--hover:rgba(0,0,0,.04);
+  --mk:#fff;--mk-ink:#141414;--mk-line:rgba(0,0,0,.55);
+  --shadow:0 4px 18px rgba(0,0,0,.10);
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 10pt/1.45 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* header, wie Entwurf */
+.top{position:fixed;inset:0 0 auto 0;height:56px;background:var(--head);color:var(--head-ink);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 20px;z-index:20}
+.brand{display:flex;align-items:center;gap:14px;font-weight:600;letter-spacing:.02em;text-transform:uppercase}
+.brand svg{width:22px;height:26px}
+.nav{display:flex;gap:6px}
+.nav a{color:var(--head-mute);text-decoration:none;text-transform:uppercase;letter-spacing:.02em;padding:8px 14px;border-radius:6px}
+.nav a:hover{color:#fff}
+.nav a.on{color:#fff}
+.hr{display:flex;justify-content:flex-end;align-items:center;gap:14px}
+.clock{font-weight:600;color:#fff}
+.seg{display:inline-flex;border:1px solid #2e2e2e;border-radius:8px;padding:2px}
+.seg button{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:6px;color:var(--head-mute)}
+.seg button.on{background:#232323;color:#fff}
+.avatar{width:30px;height:30px;border-radius:50%;background:#2a2a2a;color:#fff;display:grid;place-items:center;font-size:9pt;font-weight:600}
+
+#map{position:fixed;inset:56px 0 0 0}
+
+/* cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);backdrop-filter:blur(8px)}
+.ch{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ch h2,.ch h3{margin:0;font-size:10.5pt;font-weight:600}
+.meta{color:var(--mute);white-space:nowrap}
+.mute{color:var(--mute)}
+.big{font-size:30pt;font-weight:700;line-height:1;letter-spacing:-.01em;margin:10px 0 4px}
+.lbl{color:var(--mute);margin:12px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--chip);color:var(--chip-ink);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.chip.red{background:var(--red-bg);color:var(--red)}
+button.chip:hover{filter:brightness(1.12)}
+button.chip.on{background:var(--chip-on);color:var(--chip-on-ink)}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--btn-line);background:var(--btn);border-radius:6px;padding:6px 11px;font-weight:500}
+.btn:hover{border-color:var(--mute)}
+.btn.ghost{border-color:transparent;background:none;color:var(--mute)}
+.btn.ghost:hover{color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+
+/* sidebar */
+.side{position:fixed;left:16px;top:72px;bottom:16px;width:308px;z-index:10;overflow:auto;padding:18px 20px 16px;scrollbar-width:thin}
+.side section{margin-top:22px}
+.side .h3{font-weight:600;margin:0 0 2px}
+.sub{color:var(--mute);margin-top:3px}
+.legend{margin-top:12px;display:grid;gap:5px}
+.legend div{display:grid;grid-template-columns:12px 1fr auto;align-items:center;gap:10px}
+.legend i{width:12px;height:12px;border-radius:3px}
+.legend span:last-child{color:var(--mute)}
+.note{color:var(--faint);margin-top:10px;font-size:9pt}
+.plist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:2px}
+.plist li button{width:100%;display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:10px;padding:6px 8px;margin:0 -8px;border-radius:6px;text-align:left}
+.plist li button:hover,.plist li button.on{background:var(--hover)}
+.plist .pt{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .ps{color:var(--mute)}
+.plist .pe{color:var(--mute);white-space:nowrap}
+.sample{color:var(--faint);font-size:9pt;margin-top:20px}
+
+/* werkzeuge */
+.tools{position:fixed;top:72px;left:340px;z-index:10;display:flex;gap:2px;padding:4px}
+.tools button{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:7px;color:var(--mute)}
+.tools button:hover{color:var(--ink);background:var(--hover)}
+.tools button.on{background:var(--chip-on);color:var(--chip-on-ink)}
+.tools kbd{font:inherit;font-size:8.5pt;opacity:.55}
+.tools .sep{width:1px;background:var(--line);margin:6px 4px}
+
+/* rechte spalte */
+.rcol{position:fixed;right:16px;top:72px;width:268px;z-index:10;display:grid;gap:12px}
+.ctrl{padding:14px 16px}
+.ctrl .lbl:first-child{margin-top:0}
+.sg{display:flex;background:var(--chip);border-radius:8px;padding:2px}
+.sg button{flex:1;padding:5px 8px;border-radius:6px;color:var(--mute)}
+.sg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.zoom{display:flex;gap:6px;margin-top:14px}
+.zoom button{width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--btn-line);border-radius:6px;background:var(--btn)}
+.zoom button:hover{border-color:var(--mute)}
+.slegend{display:flex;gap:4px;margin-top:8px;align-items:center;color:var(--mute);font-size:9pt}
+.slegend i{flex:1;height:6px;border-radius:2px}
+.detail{padding:16px}
+.detail input.title{width:100%;border:0;background:none;font-weight:600;font-size:10.5pt;padding:0;margin:0}
+.detail input.title:focus{outline:none;border-bottom:1px solid var(--line)}
+.kv{display:grid;grid-template-columns:64px 1fr;gap:6px 10px;margin-top:12px}
+.kv dt{color:var(--mute)}
+.kv dd{margin:0}
+.detail textarea{width:100%;margin-top:12px;min-height:54px;resize:vertical;border:1px solid var(--line);border-radius:6px;background:transparent;padding:7px 9px}
+
+/* protokoll */
+.log{position:fixed;bottom:16px;left:340px;width:420px;z-index:10;padding:14px 18px}
+.log ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;max-height:118px;overflow:auto}
+.log li{display:grid;grid-template-columns:44px 1fr;gap:8px}
+.log li time{color:var(--mute)}
+.log.min ol{display:none}
+.log .ch button{color:var(--mute)}
+
+/* statuszeile */
+.status{position:fixed;right:16px;bottom:16px;z-index:9;display:flex;gap:16px;padding:7px 12px;font-size:9pt;color:var(--mute)}
+.status b{font-weight:500;color:var(--ink)}
+
+/* marker */
+.mk{display:flex;align-items:center;gap:6px;cursor:pointer}
+.mk .dot{width:26px;height:26px;border-radius:50%;background:var(--mk);color:var(--mk-ink);display:grid;place-items:center;border:1.5px solid var(--mk-line);box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.mk .dot svg{width:14px;height:14px}
+.mk.lks .dot{background:var(--acc);color:#fff;border-color:#fff}
+.mk.haz .dot{color:var(--acc)}
+.mk.sel .dot{outline:2px solid var(--acc);outline-offset:2px}
+.mk .tag{background:var(--mk);color:var(--mk-ink);padding:2px 7px;border-radius:5px;font-size:9pt;font-weight:500;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.rl{font-size:8.5pt;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--mk);color:var(--mk-ink);white-space:nowrap;pointer-events:none;border:1px solid currentColor}
+.placing .maplibregl-canvas-container{cursor:crosshair}
+
+/* toast */
+.toast{position:fixed;top:122px;left:calc(50% + 162px);transform:translateX(-50%);z-index:12;padding:7px 12px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+
+.maplibregl-ctrl-bottom-right{bottom:50px}
+.maplibregl-ctrl-attrib{font:9pt var(--font)!important;background:var(--card)!important;color:var(--mute)!important}
+.maplibregl-ctrl-attrib a{color:var(--mute)!important}
+.maplibregl-ctrl-attrib-button{filter:var(--attrib-filter,none)}
+:root[data-theme=dark] .maplibregl-ctrl-attrib-button{filter:invert(1)}
+.banner{position:fixed;top:50%;left:calc(50% + 162px);transform:translate(-50%,-50%);width:420px;z-index:15;padding:18px 20px}
+.banner h3{margin:0 0 8px;font-size:10.5pt;font-weight:600}.banner p{margin:0 0 10px}
+.banner .mute{font-size:9pt;overflow-wrap:anywhere}
+@media (max-width:1420px){.tools kbd{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 22 26" aria-hidden="true"><path d="M1 1h20v15.5c0 4.2-4.6 7.3-10 8.5C5.6 23.8 1 20.7 1 16.5z" fill="none" stroke="#fff" stroke-width="1.4"/><g fill="#fff"><circle cx="11" cy="12.2" r="1.6"/><path d="M11 5.2l1.2 4.4h-2.4zM11 19.2l-1.2-4.4h2.4zM4.6 8.6l4.4 1.9-1.2 2.1zM17.4 15.8l-4.4-1.9 1.2-2.1zM17.4 8.6l-3.2 3.9-1.2-2.1zM4.6 15.8l3.2-3.9 1.2 2.1z"/></g></svg>
+    Bergwacht Ramsau
+  </div>
+  <nav class="nav">
+    <a href="#uebersicht">Übersicht</a>
+    <a href="#alarmierungen">Alarmierungen</a>
+    <a href="#karte" class="on">Karte</a>
+    <a href="#kraefte">Kräfte &amp; Trupps</a>
+    <a href="#einsatzmittel">Einsatzmittel</a>
+  </nav>
+  <div class="hr">
+    <span class="clock" id="clock">--:--</span>
+    <div class="seg" id="theme">
+      <button data-t="light" title="Heller Modus"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M13 3l-1 1M4 12l-1 1"/></svg>Hell</button>
+      <button data-t="dark" title="Dunkler Modus"><svg class="i" viewBox="0 0 16 16"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z"/></svg>Dunkel</button>
+    </div>
+    <div class="avatar" title="Leitstelle">LS</div>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<aside class="side card" id="side">
+  <div class="ch"><h2>Sucheinsatz Hochkalter</h2><span class="meta" id="stand">Stand --:--</span></div>
+  <div class="sub">Einsatz 26-1184 über ILS Traunstein</div>
+
+  <section>
+    <div class="h3">Vermisst seit</div>
+    <div class="big" id="elapsed">-</div>
+    <div class="mute" id="since"></div>
+    <div class="chips" style="margin-top:12px">
+      <span class="chip">1 Person</span><span class="chip">männlich, 54 J.</span>
+      <span class="chip">Handy Akku 12 %</span><span class="chip red">Wetter verschlechtert sich</span>
+    </div>
+  </section>
+
+  <section>
+    <div class="h3">Bewegungsmodell um LKS</div>
+    <div class="lbl">Kondition</div>
+    <div class="chips" id="prof"></div>
+    <div class="lbl">Gelände</div>
+    <div class="chips" id="terr"></div>
+    <div class="lbl">Zonen</div>
+    <div class="chips" id="rings"></div>
+    <div class="legend" id="legend"></div>
+    <div class="note" id="zstat">Tobler-Gehfunktion auf Höhenmodell, Raster ca. 25 m. Richtwert, ersetzt keine Lagebeurteilung.</div>
+  </section>
+
+  <section>
+    <div class="ch"><span class="h3">Markierungen</span><span class="meta" id="pcount"></span></div>
+    <ul class="plist" id="plist"></ul>
+    <div class="row">
+      <button class="btn" id="copyAll"><svg class="i" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M10.5 5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5H5"/></svg>Liste kopieren</button>
+      <button class="btn ghost" id="reset">Zurücksetzen</button>
+    </div>
+  </section>
+  <div class="sample">Beispiellage zur Vorführung. Person, Zeiten und Positionen sind erfunden.</div>
+</aside>
+
+<div class="tools card" id="tools"></div>
+
+<div class="rcol">
+  <div class="card ctrl">
+    <div class="lbl">Karte</div>
+    <div class="sg" id="base">
+      <button data-b="topo">Topo</button><button data-b="sat">Luftbild</button><button data-b="relief">Relief</button>
+    </div>
+    <div class="lbl">Ansicht</div>
+    <div class="sg" id="dim"><button data-d="3">3D</button><button data-d="2">2D</button></div>
+    <div class="lbl">Overlay</div>
+    <div class="chips"><button class="chip" id="slopeBtn">Hangneigung ab 30°</button></div>
+    <div class="slegend" id="slegend" hidden><span>30°</span><i style="background:#f2d64b"></i><i style="background:#f08a32"></i><i style="background:#e0402e"></i><i style="background:#9b3fb5"></i><span>45°+</span></div>
+    <div class="zoom">
+      <button id="zin" title="Hineinzoomen"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+      <button id="zout" title="Herauszoomen"><svg class="i" viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+      <button id="north" title="Nach Norden ausrichten"><svg class="i" viewBox="0 0 16 16" id="northIcon"><path d="M8 1.8L10.6 8H5.4z" fill="currentColor"/><path d="M5.4 8L8 14.2 10.6 8"/></svg></button>
+      <button id="fitLks" title="Auf LKS zentrieren"><svg class="i" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.5"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg></button>
+    </div>
+  </div>
+  <div class="card detail" id="detail" hidden></div>
+</div>
+
+<div class="card log" id="log">
+  <div class="ch"><h3>Einsatzprotokoll</h3><button class="meta" id="logToggle">einklappen</button></div>
+  <ol id="logList"></ol>
+</div>
+
+<div class="card status" id="status"><span>Cursor</span><b id="sLL">-</b><b id="sUTM">-</b><b id="sEle">-</b></div>
+<div class="card toast" id="toast"></div>
+<div class="card banner" id="banner" hidden><h3>Karte kann nicht starten</h3><p id="bannerText"></p><p class="mute" id="bannerTech"></p><button class="btn" id="bannerClose">Ausblenden</button></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/d3-array@3.2.4/dist/d3-array.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/d3-contour@4.0.2/dist/d3-contour.min.js" crossorigin="anonymous"></script>
+<script>
+{
+let mapReady = false;
+function fail(text, tech){
+  const b = document.getElementById('banner'); if (!b) return;
+  document.getElementById('bannerText').textContent = text;
+  document.getElementById('bannerTech').textContent = tech ? 'Technisch: ' + tech : '';
+  b.hidden = false;
+}
+const HINT = 'Bitte die Datei herunterladen und per Doppelklick direkt in Chrome, Edge oder Firefox öffnen, mit Internetverbindung. In Vorschaufenstern werden Kartendienste blockiert.';
+window.addEventListener('error', e => { if (!mapReady) fail(HINT, (e.message || 'Script error') + (e.filename ? ' (' + e.filename.split('/').pop() + ')' : '')) });
+window.addEventListener('unhandledrejection', e => console.warn('async', e.reason));
+const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hhmm = d => d.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+const nf = (n, d=0) => n.toLocaleString('de-DE', {minimumFractionDigits:d, maximumFractionDigits:d});
+
+/* ---------- icons ---------- */
+const IC = {
+  select:'<path d="M3 2l9.5 5.2-4.2 1.1-1.6 4.2z"/>',
+  lks:'<circle cx="8" cy="8" r="2.4"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/>',
+  hint:'<path d="M8 2.2l5.8 5.8L8 13.8 2.2 8z"/><path d="M8 5.8v2.6M8 10.3v.1"/>',
+  team:'<circle cx="5.6" cy="5.4" r="2"/><circle cx="11" cy="5.9" r="1.7"/><path d="M1.8 13c.4-2.4 1.9-3.7 3.8-3.7s3.4 1.3 3.8 3.7M10 9.6c1.9-.2 3.6.9 4.1 3.2"/>',
+  haz:'<path d="M8 2L14.5 13.5h-13z"/><path d="M8 6.5v3M8 11.6v.1"/>',
+  heli:'<path d="M5 4.5v7M11 4.5v7M5 8h6"/>'
+};
+const icon = (k, cls='i') => `<svg class="${cls}" viewBox="0 0 16 16">${IC[k]}</svg>`;
+const TYPES = {
+  lks:{n:'LKS', long:'Letzter bekannter Standort', key:'l'},
+  hint:{n:'Hinweis', long:'Hinweis / Fund', key:'h'},
+  team:{n:'Trupp', long:'Suchtrupp', key:'t'},
+  haz:{n:'Gefahr', long:'Gefahrenstelle', key:'g'},
+  heli:{n:'Landeplatz', long:'Landeplatz Hubschrauber', key:'p'}
+};
+
+/* ---------- state ---------- */
+const PROF = [
+  {id:'fit', n:'Geübt', f:1.0, max:45},
+  {id:'avg', n:'Durchschnitt', f:0.8, max:40},
+  {id:'weak', n:'Ungeübt', f:0.6, max:35},
+  {id:'hurt', n:'Verletzt', f:0.35, max:30}
+];
+const TERR = [{id:'path', n:'Auf Weg', f:1.0}, {id:'mix', n:'Gemischt', f:0.8}, {id:'off', n:'Weglos', f:0.6}];
+const RINGS = [5, 10, 15, 30, 60];
+const RCOL = {5:'#e5533d', 10:'#ee7a35', 15:'#e9a23b', 30:'#cfc04a', 60:'#7fa9c4'};
+
+const now = Date.now();
+const ago = m => now - m*60000;
+const SAMPLE = () => ({
+  points:[
+    {id:1, type:'lks', lng:12.8705, lat:47.5772, label:'LKS Handyortung', note:'Funkzellenortung, Genauigkeit ca. 300 m', t:ago(186)},
+    {id:2, type:'hint', lng:12.8724, lat:47.5822, label:'Sichtung Zeuge', note:'Person mit rotem Rucksack im Abstieg gesehen', t:ago(150)},
+    {id:3, type:'haz', lng:12.8668, lat:47.5745, label:'Steinschlag Rinne', note:'', t:ago(120)},
+    {id:4, type:'team', lng:12.8758, lat:47.5860, label:'Trupp 1', note:'4 Bergretter, Aufstieg über Hüttenweg', t:ago(70)},
+    {id:5, type:'team', lng:12.8590, lat:47.5905, label:'Trupp 2', note:'3 Bergretter, Suchlinie Westseite', t:ago(55)},
+    {id:6, type:'heli', lng:12.8495, lat:47.6044, label:'LP Hintersee', note:'Parkplatz, frei von Hindernissen', t:ago(90)}
+  ],
+  prof:'avg', terr:'mix', rings:[5,10,15,30],
+  log:[
+    {t:ago(192), m:'Alarmierung durch ILS Traunstein'},
+    {t:ago(186), m:'LKS aus Handyortung gesetzt'},
+    {t:ago(90), m:'Landeplatz Hintersee festgelegt'},
+    {t:ago(70), m:'Trupp 1 im Einsatz'},
+    {t:ago(55), m:'Trupp 2 im Einsatz'}
+  ]
+});
+let S;
+try { S = JSON.parse(localStorage.getItem('bw-suche-v1')) } catch(e) {}
+if (!S || !Array.isArray(S.points)) S = SAMPLE();
+const missingSince = ago(192);
+let tool = 'select', selId = null, base = 'topo', dim = 3, slopeOn = false;
+const save = () => { try { localStorage.setItem('bw-suche-v1', JSON.stringify(S)) } catch(e) {} };
+
+/* ---------- geo helpers ---------- */
+const TS = 256;
+function toWorld(lng, lat, z){
+  const s = TS * 2**z, r = lat*Math.PI/180;
+  return [(lng+180)/360*s, (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*s];
+}
+function fromWorld(x, y, z){
+  const s = TS * 2**z, n = Math.PI*(1 - 2*y/s);
+  return [x/s*360 - 180, Math.atan(Math.sinh(n))*180/Math.PI];
+}
+function utm(lat, lon){
+  const a=6378137, f=1/298.257223563, k0=0.9996, e2=f*(2-f), ep2=e2/(1-e2);
+  const zone = Math.floor((lon+180)/6)+1, lon0 = (zone-1)*6-180+3;
+  const p = lat*Math.PI/180, l = (lon-lon0)*Math.PI/180;
+  const sp=Math.sin(p), cp=Math.cos(p), tp=Math.tan(p);
+  const N = a/Math.sqrt(1-e2*sp*sp), T=tp*tp, C=ep2*cp*cp, A=cp*l;
+  const M = a*((1-e2/4-3*e2*e2/64-5*e2**3/256)*p - (3*e2/8+3*e2*e2/32+45*e2**3/1024)*Math.sin(2*p)
+          + (15*e2*e2/256+45*e2**3/1024)*Math.sin(4*p) - (35*e2**3/3072)*Math.sin(6*p));
+  const E = k0*N*(A + (1-T+C)*A**3/6 + (5-18*T+T*T+72*C-58*ep2)*A**5/120) + 500000;
+  let Nn = k0*(M + N*tp*(A*A/2 + (5-T+9*C+4*C*C)*A**4/24 + (61-58*T+T*T+600*C-330*ep2)*A**6/720));
+  if (lat < 0) Nn += 1e7;
+  const band = 'CDEFGHJKLMNPQRSTUVWXX'[Math.floor((lat+80)/8)];
+  return `${zone}${band} ${Math.round(E)} ${Math.round(Nn)}`;
+}
+const fmtLL = (lat, lng) => `${lat.toFixed(5)} N  ${lng.toFixed(5)} E`;
+
+/* ---------- höhenmodell (terrarium kacheln) ---------- */
+const tiles = new Map();
+function tile(z, x, y){
+  const k = z+'/'+x+'/'+y;
+  let t = tiles.get(k);
+  if (!t){
+    t = {data:null};
+    t.p = new Promise((res, rej) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        let d;
+        try {
+          const c = document.createElement('canvas'); c.width = c.height = TS;
+          const ctx = c.getContext('2d', {willReadFrequently:true});
+          ctx.drawImage(img, 0, 0);
+          d = ctx.getImageData(0, 0, TS, TS).data;
+        } catch(err){ tiles.delete(k); rej(err); return; }
+        const e = new Float32Array(TS*TS);
+        for (let i = 0; i < e.length; i++) e[i] = d[4*i]*256 + d[4*i+1] + d[4*i+2]/256 - 32768;
+        t.data = e; res(e);
+      };
+      img.onerror = () => { tiles.delete(k); rej(new Error('DEM')) };
+      img.src = DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    });
+    t.p.catch(() => {});
+    tiles.set(k, t);
+  }
+  return t;
+}
+function sampleTile(e, px, py){
+  const x = Math.min(TS-1.001, Math.max(0, px-.5)), y = Math.min(TS-1.001, Math.max(0, py-.5));
+  const x0 = x|0, y0 = y|0, fx = x-x0, fy = y-y0, i = y0*TS + x0;
+  return (e[i]*(1-fx) + e[i+1]*fx)*(1-fy) + (e[i+TS]*(1-fx) + e[i+TS+1]*fx)*fy;
+}
+function eleSync(lng, lat){
+  const [x, y] = toWorld(lng, lat, 14), tx = Math.floor(x/TS), ty = Math.floor(y/TS);
+  const t = tile(14, tx, ty);
+  return t.data ? sampleTile(t.data, x-tx*TS, y-ty*TS) : null;
+}
+async function ele(lng, lat){
+  const [x, y] = toWorld(lng, lat, 14), tx = Math.floor(x/TS), ty = Math.floor(y/TS);
+  try { const e = await tile(14, tx, ty).p; return sampleTile(e, x-tx*TS, y-ty*TS) } catch(e) { return null }
+}
+
+/* ---------- gehzeit-zonen ---------- */
+function heapPush(h, t, i){
+  h.t.push(t); h.i.push(i); let n = h.t.length-1;
+  while (n > 0){ const p = (n-1)>>1; if (h.t[p] <= h.t[n]) break;
+    [h.t[p], h.t[n]] = [h.t[n], h.t[p]]; [h.i[p], h.i[n]] = [h.i[n], h.i[p]]; n = p; }
+}
+function heapPop(h){
+  const t = h.t[0], i = h.i[0], lt = h.t.pop(), li = h.i.pop();
+  if (h.t.length){ h.t[0] = lt; h.i[0] = li; let n = 0, L = h.t.length;
+    for(;;){ const a = 2*n+1, b = a+1; let m = n;
+      if (a < L && h.t[a] < h.t[m]) m = a; if (b < L && h.t[b] < h.t[m]) m = b;
+      if (m === n) break;
+      [h.t[m], h.t[n]] = [h.t[n], h.t[m]]; [h.i[m], h.i[n]] = [h.i[n], h.i[m]]; n = m; } }
+  return [t, i];
+}
+const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
+function walkTimes(H, w, start, cellM, factor, maxTan, tMax){
+  const T = new Float32Array(w*w).fill(Infinity), h = {t:[], i:[]};
+  T[start] = 0; heapPush(h, 0, start);
+  while (h.t.length){
+    const [t, i] = heapPop(h);
+    if (t > T[i]) continue;
+    if (t > tMax) break;
+    const x = i % w, y = (i / w) | 0, hz = H[i];
+    for (const [dx, dy, dd] of DIRS){
+      const nx = x+dx, ny = y+dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
+      const j = ny*w + nx, dist = cellM*dd, s = (H[j]-hz)/dist;
+      if (Math.abs(s) > maxTan) continue;
+      const v = 6*Math.exp(-3.5*Math.abs(s+0.05))*factor*1000/60; // m/min
+      const nt = t + dist/v;
+      if (nt < T[j]){ T[j] = nt; heapPush(h, nt, j) }
+    }
+  }
+  return T;
+}
+
+let zoneRun = 0, ringLabels = [], lastGrid = null;
+async function computeZones(){
+  const run = ++zoneRun, lks = S.points.find(p => p.type === 'lks');
+  if (!map || typeof d3 === 'undefined' || !map.getSource('zones')) return;
+  ringLabels.forEach(m => m.remove()); ringLabels = [];
+  if (!lks){ map.getSource('zones').setData({type:'FeatureCollection', features:[]}); $('#zstat').textContent = 'Kein LKS gesetzt. Werkzeug LKS wählen und in die Karte klicken.'; renderLegend({}); return; }
+  const rings = [...S.rings].sort((a,b) => a-b);
+  if (!rings.length){ map.getSource('zones').setData({type:'FeatureCollection', features:[]}); renderLegend({}); return; }
+  $('#zstat').textContent = 'Berechne Zonen aus Höhenmodell …';
+  const Z = 13, tMax = rings[rings.length-1], nT = tMax > 30 ? 5 : 3, half = (nT-1)/2;
+  const [wx, wy] = toWorld(lks.lng, lks.lat, Z), tx = Math.floor(wx/TS), ty = Math.floor(wy/TS);
+  const W = nT*TS, full = new Float32Array(W*W);
+  try {
+    const list = [];
+    for (let j = 0; j < nT; j++) for (let i = 0; i < nT; i++) list.push(tile(Z, tx-half+i, ty-half+j).p.then(e => {
+      for (let r = 0; r < TS; r++) full.set(e.subarray(r*TS, r*TS+TS), (j*TS + r)*W + i*TS);
+    }));
+    await Promise.all(list);
+  } catch(e){ if (run === zoneRun) $('#zstat').textContent = 'Höhenmodell nicht erreichbar. Netzverbindung prüfen.'; return; }
+  if (run !== zoneRun) return;
+  await new Promise(r => setTimeout(r, 16));
+  const ds = 2, w = W/ds, H = new Float32Array(w*w);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++){
+    const a = (y*ds)*W + x*ds; H[y*w+x] = (full[a] + full[a+1] + full[a+W] + full[a+W+1])/4;
+  }
+  const pxM = 156543.03392*Math.cos(lks.lat*Math.PI/180)/2**Z, cellM = pxM*ds;
+  const ox = (tx-half)*TS, oy = (ty-half)*TS;
+  const sx = Math.floor((wx-ox)/ds), sy = Math.floor((wy-oy)/ds);
+  const pr = PROF.find(p => p.id === S.prof), tr = TERR.find(t => t.id === S.terr);
+  const t0 = performance.now();
+  const T = walkTimes(H, w, sy*w+sx, cellM, pr.f*tr.f, Math.tan(pr.max*Math.PI/180), tMax);
+  if (run !== zoneRun) return;
+  const vals = new Float64Array(w*w), area = {};
+  rings.forEach(r => area[r] = 0);
+  for (let i = 0; i < vals.length; i++){
+    const t = T[i]; vals[i] = -(t > tMax ? tMax+1 : t);
+    for (const r of rings) if (t <= r) area[r]++;
+  }
+  rings.forEach(r => area[r] = area[r]*cellM*cellM/1e6);
+  const cs = d3.contours().size([w, w]).thresholds(rings.map(r => -r))(vals);
+  const conv = ([x, y]) => fromWorld(ox + x*ds, oy + y*ds, Z);
+  const features = cs.map(c => ({type:'Feature', properties:{min:-c.value, color:RCOL[-c.value]},
+    geometry:{type:'MultiPolygon', coordinates:c.coordinates.map(poly => poly.map(ring => ring.map(conv)))}}))
+    .sort((a,b) => b.properties.min - a.properties.min);
+  map.getSource('zones').setData({type:'FeatureCollection', features});
+  for (const f of features){
+    let best = null;
+    for (const poly of f.geometry.coordinates) for (const pt of poly[0]) if (!best || pt[1] > best[1]) best = pt;
+    if (!best) continue;
+    const el = document.createElement('div'); el.className = 'rl'; el.style.color = f.properties.color;
+    el.innerHTML = `<span style="color:var(--mk-ink)">${f.properties.min} min</span>`;
+    ringLabels.push(new maplibregl.Marker({element:el, anchor:'bottom'}).setLngLat(best).addTo(map));
+  }
+  lastGrid = {full, W, ox, oy, Z, pxM};
+  if (slopeOn) drawSlope();
+  renderLegend(area);
+  const v = 6*Math.exp(-0.175)*pr.f*tr.f;
+  $('#zstat').textContent = `Tobler-Gehfunktion, eben ca. ${nf(v,1)} km/h, gesperrt ab ${pr.max}° Neigung. Raster ${Math.round(cellM)} m, gerechnet in ${Math.round(performance.now()-t0)} ms. Richtwert, ersetzt keine Lagebeurteilung.`;
+}
+
+/* ---------- hangneigung ---------- */
+function drawSlope(){
+  if (!lastGrid || !map) return;
+  const {full, W, ox, oy, Z, pxM} = lastGrid;
+  const c = document.createElement('canvas'); c.width = c.height = W;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(W, W), d = img.data;
+  const cls = [[45,[155,63,181]],[40,[224,64,46]],[35,[240,138,50]],[30,[242,214,75]]];
+  for (let y = 1; y < W-1; y++) for (let x = 1; x < W-1; x++){
+    const i = y*W+x, gx = (full[i+1]-full[i-1])/(2*pxM), gy = (full[i+W]-full[i-W])/(2*pxM);
+    const deg = Math.atan(Math.hypot(gx, gy))*180/Math.PI;
+    for (const [lim, col] of cls) if (deg >= lim){ d[4*i]=col[0]; d[4*i+1]=col[1]; d[4*i+2]=col[2]; d[4*i+3]=150; break; }
+  }
+  ctx.putImageData(img, 0, 0);
+  const coords = [fromWorld(ox, oy, Z), fromWorld(ox+W, oy, Z), fromWorld(ox+W, oy+W, Z), fromWorld(ox, oy+W, Z)];
+  const src = map.getSource('slope'), url = c.toDataURL();
+  if (src) src.updateImage({url, coordinates:coords});
+  else {
+    map.addSource('slope', {type:'image', url, coordinates:coords});
+    map.addLayer({id:'slope', type:'raster', source:'slope', paint:{'raster-opacity':0.75, 'raster-fade-duration':0}}, 'zones-fill');
+  }
+  map.setLayoutProperty('slope', 'visibility', slopeOn ? 'visible' : 'none');
+}
+
+/* ---------- karte ---------- */
+let map = null;
+if (typeof maplibregl === 'undefined') fail(HINT, 'Kartenbibliothek maplibre-gl wurde nicht geladen');
+else try { map = new maplibregl.Map({
+  container:'map',
+  center:[12.8665, 47.5840], zoom:13.35, pitch:62, bearing:200, maxPitch:80,
+  attributionControl:false,
+  style:{
+    version:8,
+    sources:{
+      topo:{type:'raster', tileSize:256, maxzoom:17,
+        tiles:['https://a.tile.opentopomap.org/{z}/{x}/{y}.png','https://b.tile.opentopomap.org/{z}/{x}/{y}.png','https://c.tile.opentopomap.org/{z}/{x}/{y}.png'],
+        attribution:'Karte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM, Darstellung © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'},
+      sat:{type:'raster', tileSize:256, maxzoom:19,
+        tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        attribution:'Luftbild © Esri, Maxar, Earthstar Geographics'},
+      dem:{type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:15, tiles:[DEM], attribution:'Höhenmodell: AWS Terrain Tiles (Mapzen)'},
+      hs:{type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:15, tiles:[DEM]},
+      zones:{type:'geojson', data:{type:'FeatureCollection', features:[]}}
+    },
+    layers:[
+      {id:'bg', type:'background', paint:{'background-color':'#e8e6e1'}},
+      {id:'topo', type:'raster', source:'topo'},
+      {id:'sat', type:'raster', source:'sat', layout:{visibility:'none'}},
+      {id:'hs', type:'hillshade', source:'hs', paint:{'hillshade-exaggeration':0.3, 'hillshade-shadow-color':'#000', 'hillshade-highlight-color':'#fff', 'hillshade-illumination-direction':315}},
+      {id:'zones-fill', type:'fill', source:'zones', paint:{'fill-color':['get','color'], 'fill-opacity':0.13}},
+      {id:'zones-line', type:'line', source:'zones', paint:{'line-color':['get','color'], 'line-width':1.6}}
+    ],
+    terrain:{source:'dem', exaggeration:1.25}
+  }
+}); } catch(err){ map = null; fail(HINT, err.message) }
+if (map){
+  map.addControl(new maplibregl.AttributionControl({compact:true}), 'bottom-right');
+  map.on('error', e => console.warn('map', e && e.error && e.error.message));
+  setTimeout(() => { if (!mapReady) fail('Die Karte lädt nicht. Internetverbindung prüfen. ' + HINT, 'kein load-Ereignis nach 15 s') }, 15000);
+}
+
+function applyMapTheme(){
+  if (!map || !map.isStyleLoaded()) return;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const r = base === 'relief';
+  map.setPaintProperty('bg', 'background-color', r ? (dark ? '#202020' : '#efeee9') : (dark ? '#1a1a1a' : '#e8e6e1'));
+  for (const id of ['topo','sat']){
+    map.setPaintProperty(id, 'raster-brightness-max', dark ? (id === 'sat' ? 0.85 : 0.72) : 1);
+    map.setPaintProperty(id, 'raster-saturation', dark ? -0.35 : 0);
+  }
+  map.setPaintProperty('hs', 'hillshade-exaggeration', r ? 0.85 : (base === 'sat' ? 0.0 : 0.3));
+  map.setPaintProperty('hs', 'hillshade-highlight-color', dark ? (r ? '#5a5a5a' : '#888') : '#fff');
+  map.setPaintProperty('hs', 'hillshade-shadow-color', dark ? '#000' : (r ? '#3b3b3b' : '#000'));
+  map.setPaintProperty('hs', 'hillshade-accent-color', dark ? '#000' : '#555');
+  try { map.setSky({'sky-color': dark ? '#0c0f14' : '#cfdbe6', 'horizon-color': dark ? '#1c2026' : '#eef2f5', 'fog-color': dark ? '#16191e' : '#e9edf0', 'sky-horizon-blend':0.6, 'horizon-fog-blend':0.6, 'fog-ground-blend':0.85}) } catch(e) {}
+}
+function setBase(b){
+  base = b;
+  document.querySelectorAll('#base button').forEach(x => x.classList.toggle('on', x.dataset.b === b));
+  if (!map || !map.isStyleLoaded()) return;
+  map.setLayoutProperty('topo', 'visibility', b === 'topo' ? 'visible' : 'none');
+  map.setLayoutProperty('sat', 'visibility', b === 'sat' ? 'visible' : 'none');
+  applyMapTheme();
+}
+function setDim(d){
+  dim = d;
+  document.querySelectorAll('#dim button').forEach(x => x.classList.toggle('on', +x.dataset.d === d));
+  if (!map || !map.isStyleLoaded()) return;
+  if (d === 3){ map.setTerrain({source:'dem', exaggeration:1.25}); map.easeTo({pitch:62, duration:700}) }
+  else { map.easeTo({pitch:0, duration:500}); setTimeout(() => map.setTerrain(null), 520) }
+}
+
+/* ---------- marker ---------- */
+const markers = new Map();
+function markerEl(p){
+  const el = document.createElement('div');
+  el.className = 'mk ' + p.type + (p.id === selId ? ' sel' : '');
+  el.innerHTML = `<div class="dot">${icon(p.type, '')}</div><div class="tag"></div>`;
+  el.querySelector('svg').setAttribute('fill','none'); el.querySelector('svg').setAttribute('stroke','currentColor');
+  el.querySelector('svg').setAttribute('stroke-width','1.6'); el.querySelector('svg').setAttribute('stroke-linecap','round'); el.querySelector('svg').setAttribute('stroke-linejoin','round');
+  el.querySelector('.tag').textContent = p.label;
+  el.addEventListener('click', ev => { ev.stopPropagation(); select(p.id) });
+  return el;
+}
+function syncMarkers(){
+  if (!map) return;
+  for (const [id, m] of markers) if (!S.points.some(p => p.id === id)){ m.remove(); markers.delete(id) }
+  for (const p of S.points){
+    let m = markers.get(p.id);
+    if (!m){
+      m = new maplibregl.Marker({element:markerEl(p), draggable:true, anchor:'left', offset:[-13,0]}).setLngLat([p.lng, p.lat]).addTo(map);
+      m.on('dragend', async () => {
+        const ll = m.getLngLat(); p.lng = ll.lng; p.lat = ll.lat; p.ele = await ele(p.lng, p.lat);
+        log(`${p.label} verschoben`); save(); renderList(); renderDetail();
+        if (p.type === 'lks') computeZones();
+      });
+      markers.set(p.id, m);
+    } else {
+      const el = m.getElement();
+      el.className = 'mk ' + p.type + (p.id === selId ? ' sel' : '');
+      el.querySelector('.tag').textContent = p.label;
+      m.setLngLat([p.lng, p.lat]);
+    }
+  }
+}
+
+/* ---------- UI ---------- */
+function renderChips(){
+  $('#prof').innerHTML = PROF.map(p => `<button class="chip${S.prof === p.id ? ' on' : ''}" data-v="${p.id}">${p.n}</button>`).join('');
+  $('#terr').innerHTML = TERR.map(p => `<button class="chip${S.terr === p.id ? ' on' : ''}" data-v="${p.id}">${p.n}</button>`).join('');
+  $('#rings').innerHTML = RINGS.map(r => `<button class="chip${S.rings.includes(r) ? ' on' : ''}" data-v="${r}">${r} min</button>`).join('');
+}
+function renderLegend(area){
+  const rs = [...S.rings].sort((a,b) => a-b);
+  $('#legend').innerHTML = rs.map(r => `<div><i style="background:${RCOL[r]}"></i><span>bis ${r} min Gehzeit</span><span>${area[r] != null ? nf(area[r], 2) + ' km²' : ''}</span></div>`).join('');
+}
+function renderTools(){
+  const items = [['select','Auswahl','v'], null, ...Object.entries(TYPES).map(([k, t]) => [k, t.n, t.key])];
+  $('#tools').innerHTML = items.map(it => it ? `<button data-tool="${it[0]}" class="${tool === it[0] ? 'on' : ''}" title="${esc(it[0] === 'select' ? 'Auswählen und verschieben' : TYPES[it[0]].long + ' setzen')}">${icon(it[0])}${it[1]}<kbd>${it[2].toUpperCase()}</kbd></button>` : '<span class="sep"></span>').join('');
+  document.body.classList.toggle('placing', tool !== 'select');
+}
+function renderList(){
+  const order = ['lks','team','hint','haz','heli'];
+  const ps = [...S.points].sort((a,b) => order.indexOf(a.type) - order.indexOf(b.type) || a.t - b.t);
+  $('#pcount').textContent = ps.length + ' auf der Karte';
+  $('#plist').innerHTML = ps.map(p => `<li><button data-id="${p.id}" class="${p.id === selId ? 'on' : ''}">${icon(p.type)}<span><div class="pt">${esc(p.label)}</div><div class="ps">${esc(TYPES[p.type].n)}, ${hhmm(new Date(p.t))}</div></span><span class="pe">${p.ele != null ? nf(Math.round(p.ele)) + ' m' : ''}</span></button></li>`).join('');
+}
+function renderDetail(){
+  const p = S.points.find(x => x.id === selId), d = $('#detail');
+  if (!p){ d.hidden = true; return }
+  d.hidden = false;
+  d.innerHTML = `
+    <div class="ch"><input class="title" id="dTitle" value="${esc(p.label)}" aria-label="Bezeichnung"><span class="meta">${esc(TYPES[p.type].n)}</span></div>
+    <dl class="kv">
+      <dt>Gesetzt</dt><dd>${hhmm(new Date(p.t))} Uhr</dd>
+      <dt>Höhe</dt><dd>${p.ele != null ? nf(Math.round(p.ele)) + ' m' : 'wird ermittelt'}</dd>
+      <dt>WGS84</dt><dd>${fmtLL(p.lat, p.lng)}</dd>
+      <dt>UTM</dt><dd>${utm(p.lat, p.lng)}</dd>
+    </dl>
+    <textarea id="dNote" placeholder="Notiz">${esc(p.note || '')}</textarea>
+    <div class="row">
+      <button class="btn" id="dCopy">${icon('lks')}Koordinaten kopieren</button>
+      <button class="btn ghost" id="dDel">Löschen</button>
+    </div>`;
+  $('#dTitle').addEventListener('change', e => { p.label = e.target.value.trim() || TYPES[p.type].n; save(); syncMarkers(); renderList(); });
+  $('#dNote').addEventListener('change', e => { p.note = e.target.value; save(); });
+  $('#dCopy').addEventListener('click', () => copy(`${p.label}: UTM ${utm(p.lat, p.lng)}, ${fmtLL(p.lat, p.lng)}${p.ele != null ? ', ' + Math.round(p.ele) + ' m' : ''}`));
+  $('#dDel').addEventListener('click', () => removePoint(p.id));
+}
+function renderLog(){
+  const l = [...S.log].sort((a,b) => b.t - a.t).slice(0, 40);
+  $('#logList').innerHTML = l.map(e => `<li><time>${hhmm(new Date(e.t))}</time><span>${esc(e.m)}</span></li>`).join('');
+}
+function log(m){ S.log.push({t:Date.now(), m}); renderLog(); save() }
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1600) }
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); toast('In Zwischenablage kopiert') }
+  catch(e){ const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('In Zwischenablage kopiert') } catch(e2){ toast('Kopieren nicht möglich') } ta.remove(); }
+}
+function select(id){
+  selId = id; syncMarkers(); renderList(); renderDetail();
+}
+function removePoint(id){
+  const p = S.points.find(x => x.id === id); if (!p) return;
+  S.points = S.points.filter(x => x.id !== id);
+  if (selId === id) selId = null;
+  log(`${p.label} gelöscht`); syncMarkers(); renderList(); renderDetail();
+  if (p.type === 'lks') computeZones();
+}
+function setTool(t){ tool = t; renderTools() }
+async function addPoint(type, lng, lat){
+  const id = Math.max(0, ...S.points.map(p => p.id)) + 1;
+  if (type === 'lks'){
+    const old = S.points.find(p => p.type === 'lks');
+    if (old){ old.lng = lng; old.lat = lat; old.t = Date.now(); old.ele = await ele(lng, lat);
+      log('LKS neu gesetzt'); save(); syncMarkers(); select(old.id); computeZones(); setTool('select'); return; }
+  }
+  const n = S.points.filter(p => p.type === type).length + 1;
+  const label = type === 'team' ? `Trupp ${n}` : type === 'lks' ? 'LKS' : `${TYPES[type].n} ${n}`;
+  const p = {id, type, lng, lat, label, note:'', t:Date.now(), ele:null};
+  S.points.push(p); syncMarkers(); select(id);
+  log(`${TYPES[type].long} gesetzt: ${label}`);
+  p.ele = await ele(lng, lat); save(); renderList(); renderDetail();
+  if (type === 'lks') computeZones();
+  setTool('select');
+}
+function setTheme(t){
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  try { localStorage.setItem('bw-theme', t) } catch(e) {}
+  applyMapTheme();
+}
+function tick(){
+  const d = new Date(), m = Math.floor((Date.now() - missingSince)/60000);
+  $('#clock').textContent = hhmm(d);
+  $('#stand').textContent = 'Stand ' + hhmm(d);
+  $('#elapsed').textContent = `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} h`;
+  $('#since').textContent = `Meldung ${hhmm(new Date(missingSince))}, letzter Kontakt ${hhmm(new Date(missingSince + 6*60000))}`;
+}
+
+/* ---------- events ---------- */
+$('#theme').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.t) });
+$('#base').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setBase(b.dataset.b) });
+$('#dim').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setDim(+b.dataset.d) });
+$('#tools').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.tool) });
+let recalcT;
+const recalc = () => { clearTimeout(recalcT); recalcT = setTimeout(computeZones, 120) };
+$('#prof').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.prof = b.dataset.v; renderChips(); save(); log('Kondition: ' + PROF.find(p => p.id === S.prof).n); recalc() });
+$('#terr').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.terr = b.dataset.v; renderChips(); save(); recalc() });
+$('#rings').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const r = +b.dataset.v;
+  S.rings = S.rings.includes(r) ? S.rings.filter(x => x !== r) : [...S.rings, r]; renderChips(); renderLegend({}); save(); recalc() });
+$('#plist').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const p = S.points.find(x => x.id === +b.dataset.id);
+  select(p.id); map?.easeTo({center:[p.lng, p.lat], zoom:Math.max(map ? map.getZoom() : 14, 14.5), duration:800}) });
+$('#copyAll').addEventListener('click', () => copy(S.points.map(p => `${TYPES[p.type].n}\t${p.label}\tUTM ${utm(p.lat, p.lng)}\t${p.ele != null ? Math.round(p.ele) + ' m' : ''}\t${hhmm(new Date(p.t))}`).join('\n')));
+$('#reset').addEventListener('click', () => { S = SAMPLE(); selId = null; save(); renderAll(); syncMarkers(); fillEle(); computeZones() });
+$('#slopeBtn').addEventListener('click', () => {
+  slopeOn = !slopeOn; $('#slopeBtn').classList.toggle('on', slopeOn); $('#slegend').hidden = !slopeOn;
+  if (slopeOn && !lastGrid) toast('Hangneigung wird im Umkreis des LKS berechnet');
+  if (map && map.getLayer('slope')) map.setLayoutProperty('slope', 'visibility', slopeOn ? 'visible' : 'none'); else drawSlope();
+});
+$('#zin').addEventListener('click', () => map?.zoomIn());
+$('#zout').addEventListener('click', () => map?.zoomOut());
+$('#north').addEventListener('click', () => map?.easeTo({bearing:0, duration:600}));
+$('#fitLks').addEventListener('click', () => { const l = S.points.find(p => p.type === 'lks'); if (l) map?.easeTo({center:[l.lng, l.lat], zoom:14, duration:800}) });
+$('#logToggle').addEventListener('click', () => { const m = $('#log').classList.toggle('min'); $('#logToggle').textContent = m ? 'aufklappen' : 'einklappen' });
+if (map){
+map.on('rotate', () => { $('#northIcon').style.transform = `rotate(${-map.getBearing()}deg)` });
+map.on('click', e => {
+  if (tool === 'select'){ if (selId != null) select(null); return }
+  addPoint(tool, e.lngLat.lng, e.lngLat.lat);
+});
+let mmT = 0;
+map.on('mousemove', e => {
+  const t = performance.now(); if (t - mmT < 60) return; mmT = t;
+  const {lng, lat} = e.lngLat;
+  $('#sLL').textContent = fmtLL(lat, lng);
+  $('#sUTM').textContent = utm(lat, lng);
+  const h = eleSync(lng, lat);
+  $('#sEle').textContent = h != null ? nf(Math.round(h)) + ' m' : '…';
+});
+}
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape'){ setTool('select'); select(null); return }
+  if ((k === 'delete' || k === 'backspace') && selId != null){ removePoint(selId); return }
+  if (k === 'v') return setTool('select');
+  for (const [t, v] of Object.entries(TYPES)) if (v.key === k) return setTool(t);
+});
+
+async function fillEle(){
+  await Promise.all(S.points.filter(p => p.ele == null).map(async p => { p.ele = await ele(p.lng, p.lat) }));
+  save(); renderList(); renderDetail();
+}
+function renderAll(){ renderChips(); renderLegend({}); renderTools(); renderList(); renderDetail(); renderLog() }
+
+let th = 'dark';
+try { th = localStorage.getItem('bw-theme') || 'dark' } catch(e) {}
+setTheme(th); setBase('topo'); setDim(3);
+renderAll(); tick(); setInterval(tick, 15000);
+if (map) map.on('load', () => {
+  mapReady = true; $('#banner').hidden = true;
+  setBase(base); applyMapTheme(); syncMarkers(); computeZones(); fillEle();
+});
+}
+</script>
+</body>
+</html>
