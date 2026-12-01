@@ -212,7 +212,7 @@ button.chip.on{background:var(--chip-on);color:var(--chip-on-ink)}
     <div class="lbl">Zonen</div>
     <div class="chips" id="rings"></div>
     <div class="legend" id="legend"></div>
-    <div class="note" id="zstat">Tobler-Gehfunktion auf Höhenmodell, Raster ca. 25 m. Richtwert, ersetzt keine Lagebeurteilung.</div>
+    <div class="note" id="zstat">Tobler-Gehfunktion auf Höhenmodell DGM1 Bayern. Richtwert, ersetzt keine Lagebeurteilung.</div>
   </section>
 
   <section>
@@ -313,11 +313,11 @@ const now = Date.now();
 const ago = m => now - m*60000;
 const SAMPLE = () => ({
   points:[
-    {id:1, type:'lks', lng:12.8705, lat:47.5772, label:'LKS Handyortung', note:'Funkzellenortung, Genauigkeit ca. 300 m', t:ago(186)},
-    {id:2, type:'hint', lng:12.8724, lat:47.5822, label:'Sichtung Zeuge', note:'Person mit rotem Rucksack im Abstieg gesehen', t:ago(150)},
-    {id:3, type:'haz', lng:12.8668, lat:47.5745, label:'Steinschlag Rinne', note:'', t:ago(120)},
-    {id:4, type:'team', lng:12.8758, lat:47.5860, label:'Trupp 1', note:'4 Bergretter, Aufstieg über Hüttenweg', t:ago(70)},
-    {id:5, type:'team', lng:12.8590, lat:47.5905, label:'Trupp 2', note:'3 Bergretter, Suchlinie Westseite', t:ago(55)},
+    {id:1, type:'lks', lng:12.8689, lat:47.57825, label:'LKS Handyortung', note:'Funkzellenortung, Genauigkeit ca. 300 m', t:ago(186)},
+    {id:2, type:'hint', lng:12.87022, lat:47.58257, label:'Sichtung Zeuge', note:'Person mit rotem Rucksack im Abstieg gesehen', t:ago(150)},
+    {id:3, type:'haz', lng:12.8668, lat:47.5758, label:'Steinschlag Rinne', note:'', t:ago(120)},
+    {id:4, type:'team', lng:12.87062, lat:47.58616, label:'Trupp 1', note:'4 Bergretter, Aufstieg über Hüttenweg', t:ago(70)},
+    {id:5, type:'team', lng:12.86156, lat:47.59227, label:'Trupp 2', note:'3 Bergretter, Suchlinie Westseite', t:ago(55)},
     {id:6, type:'heli', lng:12.8495, lat:47.6044, label:'LP Hintersee', note:'Parkplatz, frei von Hindernissen', t:ago(90)}
   ],
   prof:'avg', terr:'mix', rings:[5,10,15,30],
@@ -330,11 +330,11 @@ const SAMPLE = () => ({
   ]
 });
 let S;
-try { S = JSON.parse(localStorage.getItem('bw-suche-v1')) } catch(e) {}
+try { S = JSON.parse(localStorage.getItem('bw-suche-v2')) } catch(e) {}
 if (!S || !Array.isArray(S.points)) S = SAMPLE();
 const missingSince = ago(192);
 let tool = 'select', selId = null, base = 'topo', dim = 3, slopeOn = false;
-const save = () => { try { localStorage.setItem('bw-suche-v1', JSON.stringify(S)) } catch(e) {} };
+const save = () => { try { localStorage.setItem('bw-suche-v2', JSON.stringify(S)) } catch(e) {} };
 
 /* ---------- geo helpers ---------- */
 const TS = 256;
@@ -362,32 +362,66 @@ function utm(lat, lon){
 }
 const fmtLL = (lat, lng) => `${lat.toFixed(5)} N  ${lng.toFixed(5)} E`;
 
-/* ---------- höhenmodell (terrarium kacheln) ---------- */
+/* ---------- höhenmodell ----------
+   DGM1 Bayern (1 m, als Terrarium-Kacheln im Ordner dem/) mit Rückfall auf AWS Terrain Tiles
+   ausserhalb des Datengebiets. Beide werden pro Kachel zu einem Bild zusammengesetzt. */
+const AWS_MAX = 15, LOCAL = 'dem/{z}/{x}/{y}.png';
+const url = (t, z, x, y) => t.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+const metaP = fetch('dem/meta.json').then(r => r.ok ? r.json() : null).catch(() => null);
+function loadImg(src){
+  return new Promise(res => { const i = new Image(); i.crossOrigin = 'anonymous';
+    i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+const comp = new Map();
+function demCanvas(z, x, y){
+  const k = z+'/'+x+'/'+y;
+  if (comp.has(k)) return comp.get(k);
+  const p = (async () => {
+    const meta = await metaP;
+    const c = document.createElement('canvas'); c.width = c.height = TS;
+    const ctx = c.getContext('2d', {willReadFrequently:true});
+    ctx.imageSmoothingEnabled = false;
+    let local = null;
+    const r = meta && meta.tiles[z];
+    if (r && x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) local = await loadImg(url(LOCAL, z, x, y));
+    let full = false;
+    if (local){
+      ctx.drawImage(local, 0, 0);
+      const a = ctx.getImageData(0, 0, TS, TS).data; full = true;
+      for (let i = 3; i < a.length; i += 4) if (a[i] < 255){ full = false; break; }
+      if (!full) ctx.clearRect(0, 0, TS, TS);
+    }
+    if (!full){
+      const az = Math.min(z, AWS_MAX), d = z - az, f = 2**d;
+      const aws = await loadImg(url(DEM, az, x >> d, y >> d));
+      if (!aws && !local) throw new Error('DEM');
+      if (aws){ const sz = TS/f; ctx.drawImage(aws, (x % f)*sz, (y % f)*sz, sz, sz, 0, 0, TS, TS); }
+      if (local) ctx.drawImage(local, 0, 0);
+    }
+    return {c, local:!!local};
+  })();
+  p.catch(() => comp.delete(k));
+  comp.set(k, p);
+  return p;
+}
+if (typeof maplibregl !== 'undefined') maplibregl.addProtocol('bwdem', async params => {
+  const [z, x, y] = params.url.replace('bwdem://', '').split('/').map(Number);
+  const {c} = await demCanvas(z, x, y);
+  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  return {data: await blob.arrayBuffer()};
+});
 const tiles = new Map();
 function tile(z, x, y){
   const k = z+'/'+x+'/'+y;
   let t = tiles.get(k);
   if (!t){
-    t = {data:null};
-    t.p = new Promise((res, rej) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        let d;
-        try {
-          const c = document.createElement('canvas'); c.width = c.height = TS;
-          const ctx = c.getContext('2d', {willReadFrequently:true});
-          ctx.drawImage(img, 0, 0);
-          d = ctx.getImageData(0, 0, TS, TS).data;
-        } catch(err){ tiles.delete(k); rej(err); return; }
-        const e = new Float32Array(TS*TS);
-        for (let i = 0; i < e.length; i++) e[i] = d[4*i]*256 + d[4*i+1] + d[4*i+2]/256 - 32768;
-        t.data = e; res(e);
-      };
-      img.onerror = () => { tiles.delete(k); rej(new Error('DEM')) };
-      img.src = DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    t = {data:null, local:false};
+    t.p = demCanvas(z, x, y).then(({c, local}) => {
+      const d = c.getContext('2d').getImageData(0, 0, TS, TS).data, e = new Float32Array(TS*TS);
+      for (let i = 0; i < e.length; i++) e[i] = d[4*i]*256 + d[4*i+1] + d[4*i+2]/256 - 32768;
+      t.data = e; t.local = local; return e;
     });
-    t.p.catch(() => {});
+    t.p.catch(() => tiles.delete(k));
     tiles.set(k, t);
   }
   return t;
@@ -398,13 +432,13 @@ function sampleTile(e, px, py){
   return (e[i]*(1-fx) + e[i+1]*fx)*(1-fy) + (e[i+TS]*(1-fx) + e[i+TS+1]*fx)*fy;
 }
 function eleSync(lng, lat){
-  const [x, y] = toWorld(lng, lat, 14), tx = Math.floor(x/TS), ty = Math.floor(y/TS);
-  const t = tile(14, tx, ty);
+  const [x, y] = toWorld(lng, lat, 16), tx = Math.floor(x/TS), ty = Math.floor(y/TS);
+  const t = tile(16, tx, ty);
   return t.data ? sampleTile(t.data, x-tx*TS, y-ty*TS) : null;
 }
 async function ele(lng, lat){
-  const [x, y] = toWorld(lng, lat, 14), tx = Math.floor(x/TS), ty = Math.floor(y/TS);
-  try { const e = await tile(14, tx, ty).p; return sampleTile(e, x-tx*TS, y-ty*TS) } catch(e) { return null }
+  const [x, y] = toWorld(lng, lat, 16), tx = Math.floor(x/TS), ty = Math.floor(y/TS);
+  try { const e = await tile(16, tx, ty).p; return sampleTile(e, x-tx*TS, y-ty*TS) } catch(e) { return null }
 }
 
 /* ---------- gehzeit-zonen ---------- */
@@ -423,7 +457,7 @@ function heapPop(h){
   return [t, i];
 }
 const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,Math.SQRT2],[1,-1,Math.SQRT2],[-1,1,Math.SQRT2],[-1,-1,Math.SQRT2]];
-function walkTimes(H, w, start, cellM, factor, maxTan, tMax){
+function walkTimes(H, w, start, cellM, factor, maxTan, hardTan, tMax){
   const T = new Float32Array(w*w).fill(Infinity), h = {t:[], i:[]};
   T[start] = 0; heapPush(h, 0, start);
   while (h.t.length){
@@ -435,8 +469,9 @@ function walkTimes(H, w, start, cellM, factor, maxTan, tMax){
       const nx = x+dx, ny = y+dy;
       if (nx < 0 || ny < 0 || nx >= w || ny >= w) continue;
       const j = ny*w + nx, dist = cellM*dd, s = (H[j]-hz)/dist;
-      if (Math.abs(s) > maxTan) continue;
-      const v = 6*Math.exp(-3.5*Math.abs(s+0.05))*factor*1000/60; // m/min
+      const as = Math.abs(s);
+      if (as > hardTan) continue;                                   // Wand, nicht begehbar
+      const v = 6*Math.exp(-3.5*Math.abs(s+0.05))*factor*(as > maxTan ? 0.25 : 1)*1000/60; // m/min, steiles Gelände stark gebremst
       const nt = t + dist/v;
       if (nt < T[j]){ T[j] = nt; heapPush(h, nt, j) }
     }
@@ -453,7 +488,7 @@ async function computeZones(){
   const rings = [...S.rings].sort((a,b) => a-b);
   if (!rings.length){ map.getSource('zones').setData({type:'FeatureCollection', features:[]}); renderLegend({}); return; }
   $('#zstat').textContent = 'Berechne Zonen aus Höhenmodell …';
-  const Z = 13, tMax = rings[rings.length-1], nT = tMax > 30 ? 5 : 3, half = (nT-1)/2;
+  const Z = 14, tMax = rings[rings.length-1], nT = tMax > 30 ? 7 : tMax > 15 ? 5 : 3, half = (nT-1)/2;
   const [wx, wy] = toWorld(lks.lng, lks.lat, Z), tx = Math.floor(wx/TS), ty = Math.floor(wy/TS);
   const W = nT*TS, full = new Float32Array(W*W);
   try {
@@ -465,8 +500,9 @@ async function computeZones(){
   } catch(e){ if (run === zoneRun) $('#zstat').textContent = 'Höhenmodell nicht erreichbar. Netzverbindung prüfen.'; return; }
   if (run !== zoneRun) return;
   await new Promise(r => setTimeout(r, 16));
-  const ds = 2, w = W/ds, H = new Float32Array(w*w);
-  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++){
+  const ds = nT > 5 ? 2 : 1, w = W/ds, H = new Float32Array(w*w);
+  if (ds === 1) H.set(full);
+  else for (let y = 0; y < w; y++) for (let x = 0; x < w; x++){
     const a = (y*ds)*W + x*ds; H[y*w+x] = (full[a] + full[a+1] + full[a+W] + full[a+W+1])/4;
   }
   const pxM = 156543.03392*Math.cos(lks.lat*Math.PI/180)/2**Z, cellM = pxM*ds;
@@ -474,7 +510,7 @@ async function computeZones(){
   const sx = Math.floor((wx-ox)/ds), sy = Math.floor((wy-oy)/ds);
   const pr = PROF.find(p => p.id === S.prof), tr = TERR.find(t => t.id === S.terr);
   const t0 = performance.now();
-  const T = walkTimes(H, w, sy*w+sx, cellM, pr.f*tr.f, Math.tan(pr.max*Math.PI/180), tMax);
+  const T = walkTimes(H, w, sy*w+sx, cellM, pr.f*tr.f, Math.tan(pr.max*Math.PI/180), Math.tan(Math.min(pr.max+15, 65)*Math.PI/180), tMax);
   if (run !== zoneRun) return;
   const vals = new Float64Array(w*w), area = {};
   rings.forEach(r => area[r] = 0);
@@ -501,7 +537,8 @@ async function computeZones(){
   if (slopeOn) drawSlope();
   renderLegend(area);
   const v = 6*Math.exp(-0.175)*pr.f*tr.f;
-  $('#zstat').textContent = `Tobler-Gehfunktion, eben ca. ${nf(v,1)} km/h, gesperrt ab ${pr.max}° Neigung. Raster ${Math.round(cellM)} m, gerechnet in ${Math.round(performance.now()-t0)} ms. Richtwert, ersetzt keine Lagebeurteilung.`;
+  const src = tile(Z, tx, ty).local ? 'DGM1 Bayern (1 m)' : 'AWS Terrain Tiles (ca. 30 m)';
+  $('#zstat').textContent = `Tobler-Gehfunktion auf ${src}, eben ca. ${nf(v,1)} km/h, ab ${pr.max}° stark gebremst, ab ${Math.min(pr.max+15, 65)}° gesperrt. Rechenraster ${Math.round(cellM)} m, gerechnet in ${Math.round(performance.now()-t0)} ms. Richtwert, ersetzt keine Lagebeurteilung.`;
 }
 
 /* ---------- hangneigung ---------- */
@@ -543,8 +580,8 @@ else try { map = new maplibregl.Map({
       sat:{type:'raster', tileSize:256, maxzoom:19,
         tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
         attribution:'Luftbild © Esri, Maxar, Earthstar Geographics'},
-      dem:{type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:15, tiles:[DEM], attribution:'Höhenmodell: AWS Terrain Tiles (Mapzen)'},
-      hs:{type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:15, tiles:[DEM]},
+      dem:{type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:16, tiles:['bwdem://{z}/{x}/{y}'], attribution:'Höhenmodell: DGM1 © <a href="https://geodaten.bayern.de/opengeodata/">Bayerische Vermessungsverwaltung</a>, ausserhalb AWS Terrain Tiles'},
+      hs:{type:'raster-dem', encoding:'terrarium', tileSize:256, maxzoom:16, tiles:['bwdem://{z}/{x}/{y}']},
       zones:{type:'geojson', data:{type:'FeatureCollection', features:[]}}
     },
     layers:[
